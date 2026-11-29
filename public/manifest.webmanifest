@@ -1,0 +1,17 @@
+{
+  "name": "Quản lý tiền nhà",
+  "short_name": "Tiền nhà",
+  "description": "Tính tiền nhà, điện và nước cho 8 căn nhà",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icons/house.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
