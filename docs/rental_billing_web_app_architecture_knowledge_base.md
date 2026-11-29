@@ -90,16 +90,21 @@ Với mỗi căn nhà trong kỳ tính (`MM/YYYY`):
 
 ## 5. Cấu trúc Google Sheets (9 Tabs)
 
-File Google Sheet gồm **1 tab cấu hình** và **8 tab lịch sử riêng biệt cho 8 căn nhà** (tên tab khớp với tên từng nhà).
+File Google Sheet gồm **1 tab cấu hình** và **8 tab lịch sử riêng biệt**. Tên tab lịch sử và ID cố định của từng căn là `House 1` đến `House 8`; tên gọi thực tế có thể đổi trong `Config` mà không đổi ID hoặc tab.
 
 ### Tab `Config`
 * Lưu `water_unit_price` (đơn giá 1 khối nước).
 * Lưu danh sách 8 căn nhà:
-  * `room_name`: Tên chuẩn của căn nhà (khớp với tên tab).
-  * `base_rent`: Tiền nhà cơ bản hàng tháng.
-  * `alias_names`: Danh sách tên gọi/biến thể không dấu hoặc viết tắt để hỗ trợ map tên phòng khi OCR đọc chữ viết tay.
+  * `houseId`: ID cố định, từ `House 1` đến `House 8`; đồng thời là tên tab lịch sử tương ứng.
+  * `houseName`: Tên gọi dễ nhận biết của căn nhà (ví dụ: Linh, Bình), dùng để hiển thị và gọi tên trong app.
+  * `baseRent`: Tiền nhà cơ bản hàng tháng.
+  * `aliasNames`: Danh sách biến thể tên/viết tắt để hỗ trợ map tên OCR về đúng `houseId`.
 
-### 8 Tab lịch sử theo từng căn nhà (VD: `Linh`, `Binh`, ...)
+### 8 Tab lịch sử theo từng căn nhà (`House 1` đến `House 8`)
+
+Mỗi tab được xác định bằng `houseId`, không đặt theo `houseName`. Khi đổi `houseName` trong `Config`, lịch sử vẫn nằm nguyên tab và ID cũ.
+Khi chuyển từ các tab đang đặt tên theo người thuê, đổi tên từng tab sang `House 1`–`House 8` theo đúng nhà tương ứng và giữ nguyên dữ liệu lịch sử.
+
 Mỗi tháng thêm **1 dòng mới** vào cuối tab tương ứng:
 
 | Tháng/Năm | Tiền nhà | Tiền điện | Nước cũ | Nước mới | Tiêu thụ (m³) | Đơn giá nước | Tiền nước | Tổng cộng |
@@ -108,9 +113,9 @@ Mỗi tháng thêm **1 dòng mới** vào cuối tab tương ứng:
 | `11/2026` | `3000000` | `495000` | `208` | `219` | `11` | `15000` | `165000` | `3660000` |
 
 ### Quy ước thao tác của Apps Script
-* **`GET`:** Đọc `Config` + lấy **dòng cuối cùng (`lastRow`)** của từng tab trong 8 tab nhà để trả về `last_period`, `last_new_water`, và `base_rent` làm dữ liệu nền cho kỳ mới.
+* **`GET`:** Đọc `Config` + lấy **dòng cuối cùng (`lastRow`)** của từng tab theo `houseId`, trả về `houseId`, `houseName`, giá thuê và dữ liệu kỳ trước.
 * **`POST`:** Nhận danh sách 8 bản ghi đã xác nhận từ client:
-  * Mở đúng tab theo `room_name`.
+  * Mở đúng tab theo `houseId` (`House 1` đến `House 8`); không dùng `houseName` làm tên tab.
   * Nếu dòng cuối cùng đã có cùng `Tháng/Năm` (`period`), thực hiện **ghi đè** dòng đó (tránh tạo dòng trùng khi tính lại).
   * Nếu chưa có, **append** 1 dòng mới vào cuối tab.
 * **Khởi tạo ban đầu:** Cần có ít nhất 1 dòng dữ liệu mốc trước đó ở mỗi tab nhà để làm `Nước cũ` cho lần tính đầu tiên.
@@ -123,7 +128,7 @@ Mỗi tháng thêm **1 dòng mới** vào cuối tab tương ứng:
 1. **Chụp / Chọn ảnh:** Cho phép mở camera sau (`capture="environment"`) hoặc chọn ảnh từ thư viện; có lối vào xem lại lịch sử.
 2. **Kiểm tra & Chỉnh sửa (Review):**
    * Hiển thị 8 thẻ dọc cho 8 nhà với dữ liệu đã bóc tách từ Gemini + `Nước cũ` tự điền từ dòng cuối của tab nhà tương ứng.
-   * Cho phép sửa tay mọi trường (tên nhà, tiền điện, nước cũ, nước mới) trước khi lưu.
+   * Hiển thị tên nhà từ `Config`; cho phép xác nhận/chọn lại đúng nhà khi OCR nhận nhầm, cùng các trường tiền điện, nước cũ và nước mới. `houseId` vẫn cố định.
 3. **Xuất hóa đơn & Lưu lịch sử:**
    * Lưu dữ liệu 8 nhà qua Apps Script `POST`.
    * Render 8 thẻ hóa đơn (gồm: Tên nhà, Tháng/Năm, Tiền nhà, Tiền điện, Nước cũ - Nước mới - Số khối - Tiền nước, Tổng tiền) thành ảnh PNG để chia sẻ qua Zalo hoặc tải về máy, kèm bảng/danh sách tổng hợp để tiện đối chiếu.
