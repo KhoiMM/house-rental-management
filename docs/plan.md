@@ -332,6 +332,18 @@ Luồng xử lý:
 
 Tạo màn hình review để thao tác trên điện thoại và PC.
 
+### Trạng thái hiện tại (2026-12-06)
+
+| Hạng mục | Trạng thái | Ghi chú |
+|---|---|---|
+| Chọn ảnh, preview và xem lịch sử gần nhất | Đã triển khai | Hỗ trợ file picker trên mobile/PC; hiển thị kỳ lịch sử theo `MM/YYYY`. |
+| Review đủ 8 house theo thứ tự Config | Đã triển khai | Tên nhà, tiền nhà, đơn giá nước và số nước cũ lấy từ Config/Sheets; kỳ và số nước cũ chỉ đọc. |
+| Sửa tiền điện, số nước mới và tính realtime | Đã triển khai | Hiển thị số nước dùng, tiền nước và tổng tiền; cảnh báo khi chỉ số nước giảm. |
+| Validation và xác nhận thay đồng hồ | Đã triển khai | Chặn lưu khi dữ liệu không hợp lệ hoặc chưa xác nhận trường hợp nước mới nhỏ hơn nước cũ. |
+| Draft session storage và thanh Save cố định | Đã triển khai | Có fallback in-memory khi session storage không khả dụng; không xem draft là dữ liệu đã lưu bền vững. |
+| Unit test và production build | Đã kiểm thử | Test liên quan đến Review pass; production build pass. |
+| UAT trên thiết bị/kích thước màn hình mục tiêu | Chưa hoàn tất | Cần kiểm tra trực tiếp trên mobile và các kích thước 360px, 390px, 412px. |
+
 ### Công việc
 
 1. Tạo trang Select Image:
@@ -341,9 +353,9 @@ Tạo màn hình review để thao tác trên điện thoại và PC.
    - Xem lịch sử.
    - Không mở camera và không sử dụng file capture.
 2. Tạo trang Review:
-   - Chọn/hiển thị kỳ `MM/YYYY`.
+   - Hiển thị kỳ `MM/YYYY` ở chế độ chỉ đọc.
    - Hiển thị 8 card theo thứ tự Config.
-   - Hiển thị `houseName` từ Config; cho xác nhận/chọn lại `houseId` nếu OCR nhận nhầm, sửa tiền điện, nước cũ và nước mới.
+   - Hiển thị `houseName` từ Config. Chỉ sửa tiền điện và số nước mới; kỳ tính tiền và số nước cũ từ Sheets ở chế độ chỉ đọc.
    - Hiển thị `waterUsed` và `waterCost` realtime.
    - Hiển thị `totalCost` realtime.
 3. Implement phép tính:

@@ -47,3 +47,45 @@ export const ocrResponseSchema = z.object({
   houses: z.array(ocrHouseDraftSchema),
   missingHouseIds: z.array(houseIdSchema).optional(),
 });
+
+export type HouseFieldErrors = Partial<
+  Record<"houseId" | "houseName" | "elecCost" | "oldWater" | "newWater" | "waterReset", string>
+>;
+
+export function validateHouseBilling(
+  house: {
+    houseId: string;
+    houseName: string;
+    elecCost: number | null;
+    oldWater: number | null;
+    newWater: number | null;
+  },
+  meterResetConfirmed = false,
+): HouseFieldErrors {
+  const errors: HouseFieldErrors = {};
+
+  if (!houseIdSchema.safeParse(house.houseId).success) {
+    errors.houseId = "Vui lòng chọn căn nhà hợp lệ.";
+  }
+  if (!house.houseName.trim()) {
+    errors.houseName = "Tên căn nhà không được để trống.";
+  }
+  if (house.elecCost === null || !Number.isFinite(house.elecCost) || house.elecCost < 0) {
+    errors.elecCost = "Tiền điện phải là số không âm.";
+  }
+  if (house.oldWater === null || !Number.isFinite(house.oldWater) || house.oldWater < 0) {
+    errors.oldWater = "Nước cũ phải là số không âm.";
+  }
+  if (house.newWater === null || !Number.isFinite(house.newWater) || house.newWater < 0) {
+    errors.newWater = "Nước mới phải là số không âm.";
+  } else if (
+    house.oldWater !== null &&
+    Number.isFinite(house.oldWater) &&
+    house.newWater < house.oldWater &&
+    !meterResetConfirmed
+  ) {
+    errors.waterReset = "Nước mới nhỏ hơn nước cũ. Hãy xác nhận nếu đã thay đồng hồ.";
+  }
+
+  return errors;
+}

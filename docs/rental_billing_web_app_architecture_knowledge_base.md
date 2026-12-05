@@ -128,13 +128,13 @@ Mỗi tháng thêm **1 dòng mới** vào cuối tab tương ứng:
 1. **Chụp / Chọn ảnh:** Cho phép mở camera sau (`capture="environment"`) hoặc chọn ảnh từ thư viện; có lối vào xem lại lịch sử.
 2. **Kiểm tra & Chỉnh sửa (Review):**
    * Hiển thị 8 thẻ dọc cho 8 nhà với dữ liệu đã bóc tách từ Gemini + `Nước cũ` tự điền từ dòng cuối của tab nhà tương ứng.
-   * Hiển thị tên nhà từ `Config`; cho phép xác nhận/chọn lại đúng nhà khi OCR nhận nhầm, cùng các trường tiền điện, nước cũ và nước mới. `houseId` vẫn cố định.
+   * Hiển thị tên nhà từ `Config` và kỳ tính tiền ở chế độ chỉ đọc. Chỉ sửa tiền điện và số nước mới; số nước cũ lấy từ Google Sheets và không cho chỉnh sửa.
 3. **Xuất hóa đơn & Lưu lịch sử:**
    * Lưu dữ liệu 8 nhà qua Apps Script `POST`.
    * Render 8 thẻ hóa đơn (gồm: Tên nhà, Tháng/Năm, Tiền nhà, Tiền điện, Nước cũ - Nước mới - Số khối - Tiền nước, Tổng tiền) thành ảnh PNG để chia sẻ qua Zalo hoặc tải về máy, kèm bảng/danh sách tổng hợp để tiện đối chiếu.
 
 ### Các Edge Case cần xử lý
 * **Chỉ số nước mới nhỏ hơn nước cũ (`new_water < old_water`):** Cảnh báo validate trên form (trừ trường hợp thay đồng hồ mới thì người dùng chủ động sửa lại số).
-* **Chữ viết tay thiếu dấu hoặc hơi lệch tên:** Chuẩn hóa/map theo `alias_names` từ tab `Config` và luôn cho phép chọn/sửa ở bước Review.
+* **Chữ viết tay thiếu dấu hoặc hơi lệch tên:** Chuẩn hóa/map tên theo `aliasNames` từ tab `Config`; cập nhật alias trong Config nếu cần cải thiện nhận diện.
 * **Tính lại cùng một tháng:** Logic `POST` kiểm tra trùng `Tháng/Năm` ở dòng cuối để overwrite thay vì nhân đôi record.
 * **Thay đổi giá thuê hoặc giá nước:** Sửa trực tiếp trên tab `Config` của Google Sheet; các lần tính sau sẽ tự động áp dụng mức giá mới.
