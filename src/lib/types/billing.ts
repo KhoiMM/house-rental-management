@@ -42,7 +42,8 @@ export interface BillingSaveRequest {
 }
 
 export interface BillingSaveError {
-  houseId: HouseId;
+  houseId?: HouseId;
+  code?: string;
   message: string;
 }
 

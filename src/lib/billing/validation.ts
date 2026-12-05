@@ -30,6 +30,55 @@ export const billingSaveRequestSchema = z.object({
     waterCost: z.number().finite().nonnegative(),
     totalCost: z.number().finite().nonnegative(),
   })).length(8),
+}).superRefine((request, context) => {
+  const houseIds = new Set<string>();
+
+  request.houses.forEach((house, index) => {
+    if (houseIds.has(house.houseId)) {
+      context.addIssue({
+        code: "custom",
+        path: ["houses", index, "houseId"],
+        message: "Each house must appear exactly once.",
+      });
+    }
+    houseIds.add(house.houseId);
+
+    if (house.period !== request.period) {
+      context.addIssue({
+        code: "custom",
+        path: ["houses", index, "period"],
+        message: "House period must match the billing period.",
+      });
+    }
+
+    const expectedWaterUsed = house.newWater - house.oldWater;
+    const expectedWaterCost = expectedWaterUsed * house.waterUnitPrice;
+    const expectedTotalCost = house.baseRent + house.elecCost + expectedWaterCost;
+    const matches = (actual: number, expected: number) =>
+      Math.abs(actual - expected) <= Math.max(1, Math.abs(expected)) * 1e-9;
+
+    if (!matches(house.waterUsed, expectedWaterUsed)) {
+      context.addIssue({
+        code: "custom",
+        path: ["houses", index, "waterUsed"],
+        message: "Water usage does not match the meter readings.",
+      });
+    }
+    if (!matches(house.waterCost, expectedWaterCost)) {
+      context.addIssue({
+        code: "custom",
+        path: ["houses", index, "waterCost"],
+        message: "Water cost does not match usage and unit price.",
+      });
+    }
+    if (!matches(house.totalCost, expectedTotalCost)) {
+      context.addIssue({
+        code: "custom",
+        path: ["houses", index, "totalCost"],
+        message: "Total cost does not match the billing amounts.",
+      });
+    }
+  });
 });
 
 export const ocrHouseDraftSchema = z.object({

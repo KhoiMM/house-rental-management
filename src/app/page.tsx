@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HouseReview } from "@/components/review/HouseReview";
 import { SelectImage } from "@/components/selectImage/SelectImage";
 import { calculateBilling } from "@/lib/billing/billing";
@@ -34,6 +34,30 @@ function formatHistoryPeriod(period: string) {
   }).format(date);
 }
 
+function formatMoney(value: number) {
+  return new Intl.NumberFormat("vi-VN").format(value);
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object"
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function readSaveErrors(value: unknown): Array<{ houseId?: string; message: string }> {
+  const body = asRecord(value);
+  if (!Array.isArray(body?.errors)) return [];
+
+  return body.errors.flatMap((entry) => {
+    const error = asRecord(entry);
+    if (typeof error?.message !== "string") return [];
+    return [{
+      houseId: typeof error.houseId === "string" ? error.houseId : undefined,
+      message: error.message,
+    }];
+  });
+}
+
 function buildHouseResults(
   period: string,
   houses: SheetsHouseConfig[],
@@ -60,7 +84,14 @@ export default function Home() {
   const [meterResetConfirmedHouseIds, setMeterResetConfirmedHouseIds] = useState<HouseId[]>([]);
   const [loading, setLoading] = useState(true);
   const [ocrLoading, setOcrLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [message, setMessage] = useState("");
+  const [saveErrors, setSaveErrors] = useState<Array<{ houseId?: string; message: string }>>([]);
+  const [savedBilling, setSavedBilling] = useState<{
+    period: string;
+    houses: HouseBillingResult[];
+  } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
@@ -165,25 +196,128 @@ export default function Home() {
   }, [houses, period, meterResetConfirmedHouseIds]);
 
   async function save() {
+    if (savingRef.current) return;
     setMessage("");
+    setSaveErrors([]);
     if (validationErrors.length > 0) {
       setMessage(validationErrors[0]);
       return;
     }
+    savingRef.current = true;
+    setSaving(true);
     try {
       const response = await fetch("/api/billing", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ period, houses }),
       });
-      const body = await response.json();
-      if (!response.ok || body.ok !== true) {
-        throw new Error(body.errors?.[0]?.message ?? "Không thể lưu lịch sử.");
+      const body: unknown = await response.json().catch(() => null);
+      const result = asRecord(body);
+      const savedCount = typeof result?.savedCount === "number" ? result.savedCount : 0;
+      const errors = readSaveErrors(body);
+      const periodMatches = result?.updatedPeriod === period;
+
+      if (!response.ok || result?.ok !== true || savedCount !== 8 || !periodMatches) {
+        setSaveErrors(errors);
+        const detail = !periodMatches && result?.ok === true
+          ? "Kỳ được xác nhận từ máy chủ không khớp kỳ đã gửi."
+          : "";
+        setMessage(
+          savedCount > 0
+            ? `Đã ghi ${savedCount}/8 căn nhà nhưng chưa xác nhận lưu đủ. Chưa chuyển sang hóa đơn. ${detail}`.trim()
+            : `Chưa lưu được lịch sử. Chưa chuyển sang hóa đơn. ${detail}`.trim(),
+        );
+        return;
       }
-      setMessage(`Đã lưu thành công ${body.savedCount ?? 8} căn nhà.`);
+
+      const savedSnapshot = {
+        period,
+        houses: houses.map((house) => ({ ...house })),
+      };
+      setSavedBilling(savedSnapshot);
+
+      try {
+        const configResponse = await fetch("/api/config");
+        const refreshedConfig: unknown = await configResponse.json();
+        const refreshedRecord = asRecord(refreshedConfig);
+        if (
+          !configResponse.ok ||
+          refreshedRecord?.ok !== true ||
+          !Array.isArray(refreshedRecord.houses) ||
+          refreshedRecord.houses.length !== 8
+        ) {
+          throw new Error("Phản hồi cấu hình sau lưu không hợp lệ.");
+        }
+        setConfig(refreshedConfig as SheetsConfigResponse);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "Không rõ nguyên nhân.";
+        setMessage(`Đã lưu đủ 8 căn nhà, nhưng không làm mới được lịch sử từ Google Sheets: ${detail}`);
+      }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Không thể lưu lịch sử.");
+      const detail = error instanceof Error ? error.message : "Không rõ nguyên nhân.";
+      setMessage(`Không nhận được xác nhận lưu. Chưa chuyển sang hóa đơn; hãy kiểm tra Google Sheets trước khi lưu lại. ${detail}`);
+      setSaveErrors([{ message: detail }]);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
+  }
+
+  if (savedBilling) {
+    const grandTotal = savedBilling.houses.reduce((sum, house) => sum + house.totalCost, 0);
+
+    return (
+      <main className="min-h-dvh bg-slate-50">
+        <header className="border-b border-slate-200 bg-white px-4 py-4">
+          <h1 className="text-xl font-semibold text-slate-900">Hóa đơn đã lưu</h1>
+        </header>
+
+        <div className="mx-auto max-w-3xl space-y-5 px-4 py-5">
+          <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+            <p role="status" className="font-semibold text-emerald-900">
+              Đã lưu đủ 8 căn nhà cho kỳ {savedBilling.period}.
+            </p>
+            <p className="mt-2 text-sm text-emerald-800">
+              Tổng tiền 8 căn: <strong>{formatMoney(grandTotal)} đ</strong>
+            </p>
+          </section>
+
+          {message && (
+            <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              {message}
+            </p>
+          )}
+
+          <section aria-label="Danh sách hóa đơn đã lưu" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <ul className="divide-y divide-slate-100">
+              {savedBilling.houses.map((house) => (
+                <li key={house.houseId} className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div>
+                    <p className="font-medium text-slate-900">{house.houseName}</p>
+                    <p className="text-sm text-slate-500">{house.houseId} · {savedBilling.period}</p>
+                  </div>
+                  <strong className="shrink-0 text-right text-slate-900">
+                    {formatMoney(house.totalCost)} đ
+                  </strong>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSavedBilling(null);
+              setMessage("");
+              setSaveErrors([]);
+            }}
+            className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-800"
+          >
+            Quay lại chỉnh sửa
+          </button>
+        </div>
+      </main>
+    );
   }
 
   if (loading) {
@@ -227,6 +361,15 @@ export default function Home() {
             {message}
           </p>
         )}
+        {saveErrors.length > 0 && (
+          <ul role="alert" className="space-y-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            {saveErrors.map((error, index) => (
+              <li key={`${error.houseId ?? "request"}-${index}`}>
+                {error.houseId ? `${error.houseId}: ` : ""}{error.message}
+              </li>
+            ))}
+          </ul>
+        )}
 
         {houses.length > 0 && (
           <HouseReview
@@ -247,10 +390,10 @@ export default function Home() {
           <button
             type="button"
             onClick={save}
-            disabled={ocrLoading || loading}
+            disabled={ocrLoading || loading || saving}
             className="ml-auto min-h-12 flex-1 rounded-xl bg-sky-600 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
           >
-            Lưu lịch sử
+            {saving ? "Đang lưu..." : "Lưu lịch sử"}
           </button>
         </div>
       </div>

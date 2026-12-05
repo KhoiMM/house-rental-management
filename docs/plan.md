@@ -216,7 +216,7 @@ Tạo lớp lưu trữ làm nguồn cấu hình, nước cũ và lịch sử.
 |---|---|---|
 | Google Sheet và cấu hình 8 nhà | Đã có | GET từ Web App công khai trả `ok: true` và đủ 8 house. |
 | GET config và chỉ số nước gần nhất | Đã triển khai, GET đã kiểm tra | Chưa xác nhận nội dung dữ liệu mốc có đúng kỳ/chỉ số thực tế. |
-| POST validate, append và overwrite theo kỳ | Đã implement; chưa kiểm thử ghi thật | Tạm hoãn kiểm thử POST theo quyết định hiện tại để không sửa lịch sử. |
+| POST validate, append và overwrite theo kỳ | Đã kiểm tra ghi thật 8 nhà (2026-12-06); source tiếp tục được siết validation | Sau thay đổi Apps Script ở Phase 4 cần publish phiên bản mới và kiểm tra lại trên Sheet. |
 | Chuẩn hóa tên OCR và map alias về `houseId` | Code hoàn tất, unit test pass; deployment cần xác nhận | Source có action `?action=mapHouse&name=...`, nhưng URL đang dùng vẫn trả payload GET thường cho action này; cần cập nhật đúng phiên bản Web App và kiểm tra lại. |
 | Lỗi có cấu trúc và camel case | Đã implement trong source | Chưa kiểm thử toàn bộ lỗi trên Web App đang deploy. |
 | Publish Web App, quyền Anyone | Đã publish | GET ẩn danh trả JSON thành công. |
@@ -412,6 +412,16 @@ Vì dùng trên mobile nên lưu draft nhỏ gọn, chỉ gồm period và 8 hou
 ### Mục tiêu
 
 Hoàn tất luồng lưu qua API bridge và Apps Script.
+
+### Trạng thái hiện tại (2026-12-06)
+
+| Hạng mục | Trạng thái | Ghi chú |
+|---|---|---|
+| Validate request đủ 8 nhà, không trùng ID, cùng kỳ và đúng công thức | Đã implement, unit test pass | Validate ở API route và Apps Script trước khi ghi. |
+| Partial failure | Đã implement | API trả số nhà đã ghi và lỗi theo từng house; UI giữ màn review, không chuyển sang hóa đơn. |
+| Lưu đủ 8 nhà và chuyển màn hình | Đã implement, UI test pass | Chỉ xác nhận thành công khi response xác nhận đủ 8 bản ghi; sau đó tải lại config/lịch sử. |
+| Publish Apps Script và xác nhận luồng mới trên Google Sheet | Cần làm | Source `Code.gs` đã đổi; phải cập nhật deployment và chạy lại kiểm tra ghi thật. |
+| Thay đồng hồ nước (`newWater < oldWater`) | Hoãn | Tạm giả định mỗi nhà tiếp tục dùng một đồng hồ; xử lý riêng sau. |
 
 ### Công việc
 

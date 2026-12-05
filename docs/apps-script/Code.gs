@@ -127,6 +127,10 @@ function mapHouseNameToHouse(name, houses) {
   return { ok: false, code: "missing_house", message: "House name does not match configured names or aliases" };
 }
 
+function valuesMatch(actual, expected) {
+  return Math.abs(actual - expected) <= Math.max(1, Math.abs(expected)) * 1e-9;
+}
+
 function doGet(e) {
   try {
     var sheet = SpreadsheetApp.getActiveSpreadsheet();
@@ -262,13 +266,26 @@ function doPost(e) {
           errors: [{ code: "invalid_payload", houseId: house.houseId, message: "Duplicate houseId" }] });
       }
       seen[house.houseId] = true;
+      if (typeof house.houseName !== "string" || !house.houseName.trim()) {
+        return jsonOutput({ ok: false, savedCount: 0, updatedPeriod: period,
+          errors: [{ code: "invalid_payload", houseId: house.houseId, message: "Invalid houseName" }] });
+      }
       var numericFields = ["baseRent", "elecCost", "oldWater", "newWater", "waterUsed", "waterUnitPrice", "waterCost", "totalCost"];
       for (var n = 0; n < numericFields.length; n++) {
-        var value = Number(house[numericFields[n]]);
-        if (!isFinite(value) || value < 0) {
+        var value = house[numericFields[n]];
+        if (typeof value !== "number" || !isFinite(value) || value < 0) {
           return jsonOutput({ ok: false, savedCount: 0, updatedPeriod: period,
             errors: [{ code: "invalid_payload", houseId: house.houseId, message: "Invalid " + numericFields[n] }] });
         }
+      }
+      var expectedWaterUsed = house.newWater - house.oldWater;
+      var expectedWaterCost = expectedWaterUsed * house.waterUnitPrice;
+      var expectedTotalCost = house.baseRent + house.elecCost + expectedWaterCost;
+      if (!valuesMatch(house.waterUsed, expectedWaterUsed) ||
+          !valuesMatch(house.waterCost, expectedWaterCost) ||
+          !valuesMatch(house.totalCost, expectedTotalCost)) {
+        return jsonOutput({ ok: false, savedCount: 0, updatedPeriod: period,
+          errors: [{ code: "invalid_payload", houseId: house.houseId, message: "Billing totals do not match the submitted readings and rates" }] });
       }
     }
 
