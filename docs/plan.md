@@ -450,6 +450,17 @@ Hoàn tất luồng lưu qua API bridge và Apps Script.
 
 Tạo hóa đơn dạng thẻ, export ảnh và chia sẻ trên mobile và PC.
 
+### Trạng thái hiện tại (2026-12-06)
+
+| Hạng mục | Trạng thái | Ghi chú |
+|---|---|---|
+| Hóa đơn riêng cho từng nhà và bảng tổng hợp | Đã triển khai | Hiển thị đủ khoản thu, kỳ tính tiền và tổng tiền sau khi xác nhận lưu đủ 8 bản ghi. |
+| Export PNG từng hóa đơn hoặc toàn bộ danh sách | Đã triển khai | Dùng `html-to-image`; loại nút thao tác khỏi ảnh tổng hợp và giữ nội dung hóa đơn không bị giới hạn chiều cao. |
+| Chia sẻ và fallback tải ảnh | Đã triển khai | Dùng Web Share API khi trình duyệt hỗ trợ chia sẻ file; nếu không, tự tải PNG xuống. |
+| Trạng thái lỗi và thử lại | Đã triển khai | Lỗi tạo ảnh/chia sẻ được báo trong giao diện và có nút thử lại. |
+| Unit/UI test và production build | Đã kiểm thử | Test bao phủ nội dung hóa đơn, chia sẻ danh sách và thử lại khi export lỗi. |
+| UAT trên thiết bị mục tiêu | Chưa hoàn tất | Cần kiểm tra PNG và Web Share trực tiếp trên iOS Safari, Android Chrome và PC. |
+
 ### Công việc
 
 1. Tạo Bill Card cho từng house:

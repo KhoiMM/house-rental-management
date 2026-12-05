@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toPng } from "html-to-image";
+import { BillCard } from "@/components/bill/BillCard";
 import { HouseReview } from "@/components/review/HouseReview";
 import { SelectImage } from "@/components/selectImage/SelectImage";
 import { calculateBilling } from "@/lib/billing/billing";
 import { loadBillingDraft, saveBillingDraft } from "@/lib/billing/draft";
+import { shouldIncludeBillImageNode } from "@/lib/billing/imageExport";
 import { periodSchema, validateHouseBilling } from "@/lib/billing/validation";
 import type { OcrResponse } from "@/lib/types/ocr";
 import type {
@@ -36,6 +39,41 @@ function formatHistoryPeriod(period: string) {
 
 function formatMoney(value: number) {
   return new Intl.NumberFormat("vi-VN").format(value);
+}
+
+type ExportAction =
+  | { mode: "download" | "share"; scope: "all" }
+  | { mode: "download" | "share"; scope: "house"; houseId: HouseId };
+
+function safeFilePart(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .toLowerCase();
+}
+
+function invoiceFileName(period: string, house?: HouseBillingResult) {
+  const safePeriod = period.replace("/", "-");
+  if (!house) return `hoa-don-${safePeriod}.png`;
+
+  const housePart = safeFilePart(house.houseName) || safeFilePart(house.houseId);
+  return `hoa-don-${safePeriod}-${housePart}.png`;
+}
+
+function downloadPng(blob: Blob, fileName: string) {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = fileName;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -88,11 +126,18 @@ export default function Home() {
   const savingRef = useRef(false);
   const [message, setMessage] = useState("");
   const [saveErrors, setSaveErrors] = useState<Array<{ houseId?: string; message: string }>>([]);
+  const [exportingAction, setExportingAction] = useState<ExportAction | null>(null);
+  const [exportMessage, setExportMessage] = useState("");
+  const [exportError, setExportError] = useState("");
+  const [failedExportAction, setFailedExportAction] = useState<ExportAction | null>(null);
   const [savedBilling, setSavedBilling] = useState<{
     period: string;
     houses: HouseBillingResult[];
   } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const invoiceSheetRef = useRef<HTMLElement | null>(null);
+  const billCardRefs = useRef<Partial<Record<HouseId, HTMLElement>>>({});
+  const exportLockRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -263,6 +308,72 @@ export default function Home() {
     }
   }
 
+  async function exportInvoice(action: ExportAction) {
+    if (exportLockRef.current || !savedBilling) return;
+
+    const house = action.scope === "house"
+      ? savedBilling.houses.find((item) => item.houseId === action.houseId)
+      : undefined;
+    const element = action.scope === "all"
+      ? invoiceSheetRef.current
+      : billCardRefs.current[action.houseId];
+    if (!element || (action.scope === "house" && !house)) {
+      setExportError("Không tìm thấy nội dung hóa đơn để xuất.");
+      setExportMessage("");
+      setFailedExportAction(action);
+      return;
+    }
+
+    exportLockRef.current = true;
+    setExportingAction(action);
+    setExportMessage("Đang tạo ảnh PNG...");
+    setExportError("");
+    setFailedExportAction(null);
+
+    try {
+      const dataUrl = await toPng(element, {
+        backgroundColor: "#f8fafc",
+        cacheBust: true,
+        pixelRatio: action.scope === "all" ? 1 : 2,
+        filter: shouldIncludeBillImageNode,
+      });
+      const blob = await (await fetch(dataUrl)).blob();
+      const fileName = invoiceFileName(savedBilling.period, house);
+
+      if (action.mode === "share") {
+        const file = new File([blob], fileName, { type: "image/png" });
+        if (navigator.share && navigator.canShare?.({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: action.scope === "all"
+              ? `Hóa đơn tháng ${savedBilling.period}`
+              : `Hóa đơn ${house?.houseName} - ${savedBilling.period}`,
+          });
+          setExportMessage("Đã mở bảng chia sẻ hóa đơn.");
+          return;
+        }
+
+        downloadPng(blob, fileName);
+        setExportMessage("Trình duyệt không hỗ trợ chia sẻ ảnh; đã tải PNG xuống.");
+        return;
+      }
+
+      downloadPng(blob, fileName);
+      setExportMessage(`Đã tải ${fileName}.`);
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        setExportMessage("Đã hủy chia sẻ.");
+        return;
+      }
+      const detail = error instanceof Error ? error.message : "Lỗi không xác định.";
+      setExportError(`Không thể xuất hóa đơn: ${detail}`);
+      setFailedExportAction(action);
+    } finally {
+      exportLockRef.current = false;
+      setExportingAction(null);
+    }
+  }
+
   if (savedBilling) {
     const grandTotal = savedBilling.houses.reduce((sum, house) => sum + house.totalCost, 0);
 
@@ -272,7 +383,7 @@ export default function Home() {
           <h1 className="text-xl font-semibold text-slate-900">Hóa đơn đã lưu</h1>
         </header>
 
-        <div className="mx-auto max-w-3xl space-y-5 px-4 py-5">
+        <div className="mx-auto max-w-6xl space-y-5 px-4 py-5">
           <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
             <p role="status" className="font-semibold text-emerald-900">
               Đã lưu đủ 8 căn nhà cho kỳ {savedBilling.period}.
@@ -282,27 +393,135 @@ export default function Home() {
             </p>
           </section>
 
+          <section aria-label="Xuất hóa đơn" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+            <h2 className="font-semibold text-slate-900">Xuất và chia sẻ hóa đơn</h2>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => void exportInvoice({ mode: "share", scope: "all" })}
+                disabled={exportingAction !== null}
+                className="min-h-12 rounded-xl bg-sky-600 px-4 py-3 font-semibold text-white disabled:cursor-wait disabled:opacity-60"
+              >
+                {exportingAction?.scope === "all" && exportingAction.mode === "share"
+                  ? "Đang chuẩn bị chia sẻ..."
+                  : "Chia sẻ danh sách PNG"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void exportInvoice({ mode: "download", scope: "all" })}
+                disabled={exportingAction !== null}
+                className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 py-3 font-semibold text-slate-800 disabled:cursor-wait disabled:opacity-60"
+              >
+                {exportingAction?.scope === "all" && exportingAction.mode === "download"
+                  ? "Đang tạo danh sách PNG..."
+                  : "Tải danh sách PNG"}
+              </button>
+            </div>
+            {exportMessage && <p role="status" aria-live="polite" className="text-sm text-emerald-800">{exportMessage}</p>}
+            {exportError && (
+              <div role="alert" className="space-y-2 text-sm text-red-800">
+                <p>{exportError}</p>
+                {failedExportAction && (
+                  <button
+                    type="button"
+                    onClick={() => void exportInvoice(failedExportAction)}
+                    disabled={exportingAction !== null}
+                    className="min-h-10 rounded-lg border border-red-300 px-3 py-2 font-semibold disabled:opacity-60"
+                  >
+                    Thử lại
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section
+            ref={invoiceSheetRef}
+            aria-label="Danh sách hóa đơn đã lưu"
+            className="space-y-5 bg-slate-50 p-1"
+          >
+            <section aria-label="Bảng tổng hợp hóa đơn" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div className="p-4">
+                <h2 className="font-semibold text-slate-900">Đối chiếu 8 căn nhà</h2>
+                <div className="mt-3">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-600">
+                        <th scope="col" className="px-2 py-2 font-medium">Căn nhà và chi tiết</th>
+                        <th scope="col" className="whitespace-nowrap px-2 py-2 text-right font-medium">Tổng tiền</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {savedBilling.houses.map((house) => (
+                        <tr key={house.houseId}>
+                          <th scope="row" className="px-2 py-3 text-left font-medium text-slate-900">
+                            <span className="block">{house.houseName}</span>
+                            <span className="mt-1 block text-xs font-normal text-slate-500">
+                              {house.houseId} · Nhà {formatMoney(house.baseRent)} · Điện {formatMoney(house.elecCost)} · Nước {formatMoney(house.waterCost)}
+                            </span>
+                          </th>
+                          <td className="whitespace-nowrap px-2 py-3 text-right font-semibold tabular-nums text-slate-900">
+                            {formatMoney(house.totalCost)} đ
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-slate-300">
+                        <th scope="row" className="px-2 py-3 text-left font-bold text-slate-900">Tổng 8 căn</th>
+                        <td className="whitespace-nowrap px-2 py-3 text-right font-bold tabular-nums text-slate-900">
+                          {formatMoney(grandTotal)} đ
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {savedBilling.houses.map((house) => (
+                <div key={house.houseId} className="space-y-2">
+                  <BillCard
+                    house={house}
+                    period={savedBilling.period}
+                    captureRef={(node) => {
+                      if (node) billCardRefs.current[house.houseId] = node;
+                      else delete billCardRefs.current[house.houseId];
+                    }}
+                  />
+                  <div data-export-controls className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void exportInvoice({ mode: "share", scope: "house", houseId: house.houseId })}
+                      disabled={exportingAction !== null}
+                      className="min-h-11 rounded-lg bg-sky-600 px-3 py-2 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {exportingAction?.scope === "house" && exportingAction.houseId === house.houseId && exportingAction.mode === "share"
+                        ? "Đang chia sẻ..."
+                        : "Chia sẻ"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void exportInvoice({ mode: "download", scope: "house", houseId: house.houseId })}
+                      disabled={exportingAction !== null}
+                      className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {exportingAction?.scope === "house" && exportingAction.houseId === house.houseId && exportingAction.mode === "download"
+                        ? "Đang tạo PNG..."
+                        : "Tải PNG"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
           {message && (
             <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               {message}
             </p>
           )}
-
-          <section aria-label="Danh sách hóa đơn đã lưu" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            <ul className="divide-y divide-slate-100">
-              {savedBilling.houses.map((house) => (
-                <li key={house.houseId} className="flex items-center justify-between gap-4 px-4 py-3">
-                  <div>
-                    <p className="font-medium text-slate-900">{house.houseName}</p>
-                    <p className="text-sm text-slate-500">{house.houseId} · {savedBilling.period}</p>
-                  </div>
-                  <strong className="shrink-0 text-right text-slate-900">
-                    {formatMoney(house.totalCost)} đ
-                  </strong>
-                </li>
-              ))}
-            </ul>
-          </section>
 
           <button
             type="button"
