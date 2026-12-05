@@ -210,6 +210,17 @@ Response:
 
 Tạo lớp lưu trữ làm nguồn cấu hình, nước cũ và lịch sử.
 
+### Trạng thái hiện tại (2026-12-05)
+
+| Hạng mục | Trạng thái | Ghi chú |
+|---|---|---|
+| Google Sheet và cấu hình 8 nhà | Đã có | GET từ Web App công khai trả `ok: true` và đủ 8 house. |
+| GET config và chỉ số nước gần nhất | Đã triển khai, GET đã kiểm tra | Chưa xác nhận nội dung dữ liệu mốc có đúng kỳ/chỉ số thực tế. |
+| POST validate, append và overwrite theo kỳ | Đã implement; chưa kiểm thử ghi thật | Tạm hoãn kiểm thử POST theo quyết định hiện tại để không sửa lịch sử. |
+| Chuẩn hóa tên OCR và map alias về `houseId` | Code hoàn tất, unit test pass; deployment cần xác nhận | Source có action `?action=mapHouse&name=...`, nhưng URL đang dùng vẫn trả payload GET thường cho action này; cần cập nhật đúng phiên bản Web App và kiểm tra lại. |
+| Lỗi có cấu trúc và camel case | Đã implement trong source | Chưa kiểm thử toàn bộ lỗi trên Web App đang deploy. |
+| Publish Web App, quyền Anyone | Đã publish | GET ẩn danh trả JSON thành công. |
+
 ### Công việc
 
 1. Tạo Google Sheet với tab `Config` và 8 tab house `House 1` đến `House 8`.

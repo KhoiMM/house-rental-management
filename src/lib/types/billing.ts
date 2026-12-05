@@ -52,3 +52,19 @@ export interface BillingSaveResponse {
   updatedPeriod: string;
   errors: BillingSaveError[];
 }
+
+export interface SheetsHouseConfig {
+  houseId: HouseId;
+  houseName: string;
+  baseRent: number;
+  waterUnitPrice: number;
+  aliases: string[];
+  lastPeriod: string;
+  lastNewWater: number;
+}
+
+export interface SheetsConfigResponse {
+  ok: boolean;
+  waterUnitPrice: number;
+  houses: SheetsHouseConfig[];
+}
