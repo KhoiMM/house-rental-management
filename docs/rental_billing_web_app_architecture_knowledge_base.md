@@ -119,6 +119,7 @@ Mỗi tháng thêm **1 dòng mới** vào cuối tab tương ứng:
   * Nếu dòng cuối cùng đã có cùng `Tháng/Năm` (`period`), thực hiện **ghi đè** dòng đó (tránh tạo dòng trùng khi tính lại).
   * Nếu chưa có, **append** 1 dòng mới vào cuối tab.
 * **Khởi tạo ban đầu:** Cần có ít nhất 1 dòng dữ liệu mốc trước đó ở mỗi tab nhà để làm `Nước cũ` cho lần tính đầu tiên.
+* **Xóa/reset một kỳ (thủ công):** Trong Apps Script, sửa `targetMonth` và `targetYear` ở đầu hàm `deleteHistoryForConfiguredPeriod`, sau đó chạy hàm này riêng để xóa các dòng có `period` trùng khớp trên 8 tab nhà. Hàm không được gọi tự động sau `POST`/nút lưu lịch sử; kết quả chạy ghi số dòng đã xóa theo từng tab vào execution log.
 
 ---
 

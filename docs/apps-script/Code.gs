@@ -21,6 +21,67 @@ var HISTORY_HEADERS = [
   "totalCost"
 ];
 
+function deleteHistoryForConfiguredPeriod() {
+  var targetMonth = 0;
+  var targetYear = 0;
+
+  if (!Number.isInteger(targetMonth) || targetMonth < 1 || targetMonth > 12 ||
+      !Number.isInteger(targetYear) || targetYear < 1000 || targetYear > 9999) {
+    throw new Error("Set targetMonth (1-12) and targetYear (4-digit year) before running.");
+  }
+
+  var period = (targetMonth < 10 ? "0" : "") + targetMonth + "/" + targetYear;
+  var spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  var timeZone = spreadsheet.getSpreadsheetTimeZone();
+  var targets = [];
+
+  for (var i = 0; i < HOUSE_IDS.length; i++) {
+    var houseId = HOUSE_IDS[i];
+    var historySheet = spreadsheet.getSheetByName(houseId);
+    if (!historySheet) throw new Error("Missing history tab " + houseId);
+
+    var lastColumn = historySheet.getLastColumn();
+    if (lastColumn < 1) throw new Error("Missing history headers in " + houseId);
+
+    var headers = historySheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+    var periodColumn = -1;
+    for (var c = 0; c < headers.length; c++) {
+      if (String(headers[c]).trim() === "period") {
+        periodColumn = c + 1;
+        break;
+      }
+    }
+    if (periodColumn === -1) throw new Error("Missing period column in " + houseId);
+
+    var rowsToDelete = [];
+    var lastRow = historySheet.getLastRow();
+    if (lastRow >= 2) {
+      var periodValues = historySheet.getRange(2, periodColumn, lastRow - 1, 1).getValues();
+      for (var r = 0; r < periodValues.length; r++) {
+        var value = periodValues[r][0];
+        var rowPeriod = value instanceof Date
+          ? Utilities.formatDate(value, timeZone, "MM/yyyy")
+          : String(value == null ? "" : value).trim();
+        if (rowPeriod === period) rowsToDelete.push(r + 2);
+      }
+    }
+    targets.push({ sheet: historySheet, houseId: houseId, rows: rowsToDelete });
+  }
+
+  var summary = { period: period, deletedCount: 0, houses: [] };
+  for (var h = 0; h < targets.length; h++) {
+    var target = targets[h];
+    for (var d = target.rows.length - 1; d >= 0; d--) {
+      target.sheet.deleteRow(target.rows[d]);
+    }
+    summary.deletedCount += target.rows.length;
+    summary.houses.push({ houseId: target.houseId, deletedCount: target.rows.length });
+  }
+
+  Logger.log(JSON.stringify(summary));
+  return summary;
+}
+
 function jsonOutput(payload) {
   return ContentService
     .createTextOutput(JSON.stringify(payload))
