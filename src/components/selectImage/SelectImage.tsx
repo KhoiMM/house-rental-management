@@ -9,6 +9,7 @@ export function SelectImage({ onImageSelected }: SelectImageProps) {
     <label className="block">
       <span className="mb-2 block text-sm font-medium text-slate-700">Chọn ảnh sổ tay</span>
       <input
+        aria-label="Chọn ảnh sổ tay"
         type="file"
         accept="image/jpeg,image/png,image/webp"
         onChange={(event) => {

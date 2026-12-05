@@ -279,6 +279,19 @@ Nhận danh sách house billing record và period đã được validate.
 
 Giữ Gemini API key ở server và chuyển kết quả về cấu trúc đã kiểm định.
 
+### Trạng thái hiện tại (2026-12-05)
+
+| Hạng mục | Trạng thái | Ghi chú |
+|---|---|---|
+| `POST /api/ocr` | Đã triển khai | Nhận multipart `image` và `period`, validate type, kích thước và period |
+| Gemini 2.5 Flash bridge | Đã triển khai | Gọi qua server bằng `GEMINI_API_KEY`; dùng structured JSON và timeout |
+| Zod/OCR schema | Đã triển khai | Parse và chuẩn hóa response theo camel case |
+| Chuẩn hóa số tiền | Đã triển khai | Hỗ trợ số dạng số, dấu chấm/dấu phẩy và giá trị có đơn vị |
+| Map house và alias | Đã triển khai | Map tên OCR về `houseId` và trả tên hiển thị từ Config |
+| Missing/low-confidence fields | Đã triển khai | Điền đủ 8 house, đánh dấu house/field thiếu thay vì tự đoán |
+| Unit test và build | Đã kiểm thử | 14 test file, 27 test pass; production build pass |
+| UAT với ảnh sổ tay thật | Chưa thực hiện | Cần API key thật và ảnh mẫu để gọi trực tiếp endpoint OCR |
+
 ### Công việc
 
 1. Tạo `POST /api/ocr`.
